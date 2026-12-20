@@ -1,0 +1,12 @@
+# Дополнение к docker-compose.yml для Windows/macOS с Docker Desktop.
+# Хранит базу SQLite в именованном томе внутри Linux-среды Docker: на папке,
+# примонтированной из Windows, SQLite в WAL-режиме работает ненадёжно.
+# Подключается через .env (см. README) или вручную:
+#   docker compose -f docker-compose.yml -f docker-compose.windows.yml up -d --build
+services:
+  one-focus:
+    volumes:
+      - one_focus_data:/app/data
+
+volumes:
+  one_focus_data:

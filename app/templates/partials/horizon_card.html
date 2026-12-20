@@ -1,0 +1,160 @@
+<div id="card-{{ card.horizon }}"
+     hx-target="#card-{{ card.horizon }}"
+     hx-swap="outerHTML"
+     x-data="focusCard({
+                horizon: '{{ card.horizon }}',
+                created: {{ (card.created_ts | int) if card.created_ts else 'null' }},
+                closed: {{ (card.closed_ts | int) if card.closed_ts else 'null' }},
+                duration: {{ card.duration }},
+                status: '{{ card.current.status if card.current else 'none' }}',
+                mode: '{{ 'view' if card.current else 'new' }}'
+              })"
+     x-effect="if (mode !== 'view') $nextTick(() => tryFocus())"
+     class="group relative bg-zinc-900/40 hover:bg-zinc-900/80 border border-zinc-800/40 hover:border-zinc-800 rounded-xl transition-all duration-300 overflow-hidden">
+
+  <div class="px-6 py-5 cursor-pointer" @click="openHistory = !openHistory">
+    <div class="flex flex-col w-full">
+
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 w-full mb-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="text-[11px] font-semibold tracking-widest uppercase text-zinc-500 select-none shrink-0">{{ card.label }}</span>
+          <span class="w-1.5 h-1.5 rounded-full shrink-0" x-show="status === 'completed' || status === 'failed'" x-cloak
+                :class="status === 'completed' ? 'bg-emerald-500' : 'bg-rose-500'"
+                :title="status === 'completed' ? 'Выполнено' : 'Не выполнено'"></span>
+          {% if card.current %}
+          <span class="hidden sm:flex items-center gap-2 min-w-0 text-[11px] text-zinc-500 transition-opacity duration-300" :class="revealClass">
+            <span class="whitespace-nowrap">Установлен:&nbsp;<span class="text-zinc-600" x-text="fmtTs({{ card.created_ts | int }})">{{ card.set_at_text }}</span></span>
+            <span class="text-zinc-700">·</span>
+            <span class="tabular-nums whitespace-nowrap truncate" x-text="timeText">{{ card.time_text }}</span>
+            <span class="text-zinc-700">·</span>
+            <span class="whitespace-nowrap shrink-0">История: {{ card.history_count }}</span>
+          </span>
+          {% elif card.history_count > 0 %}
+          <span class="hidden sm:inline text-[11px] text-zinc-500 transition-opacity duration-300" :class="revealClass">История: {{ card.history_count }}</span>
+          {% endif %}
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0 transition-opacity duration-300" :class="revealClass" @click.stop>
+          {% if card.current %}
+          {% if card.current.status == 'active' %}
+          <button type="button" title="Отметить выполненным"
+                  hx-post="/focus/item/{{ card.current.id }}/status" hx-vals='{"status": "completed"}'
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-emerald-400 hover:bg-emerald-950/40 transition-colors">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </button>
+          <button type="button" title="Отметить невыполненным"
+                  hx-post="/focus/item/{{ card.current.id }}/status" hx-vals='{"status": "failed"}'
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+          {% else %}
+          <button type="button" title="Вернуть в работу"
+                  hx-post="/focus/item/{{ card.current.id }}/status" hx-vals='{"status": "active"}'
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-amber-400 hover:bg-amber-950/30 transition-colors">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          {% endif %}
+          <span class="w-px h-4 bg-zinc-800 mx-1"></span>
+          <button type="button" @click.stop="mode = (mode === 'edit' ? 'view' : 'edit')"
+                  class="px-1.5 py-1 rounded-md text-[11px] text-zinc-500 hover:text-zinc-200 transition-colors">Редактировать</button>
+          <button type="button" @click.stop="mode = 'new'"
+                  class="px-1.5 py-1 rounded-md text-[11px] font-medium text-indigo-400/80 hover:text-indigo-300 transition-colors">Новый фокус</button>
+          {% endif %}
+          <button type="button" @click.stop="openHistory = !openHistory" title="История"
+                  class="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-600 hover:text-zinc-300 transition-all duration-200"
+                  :class="openHistory ? 'rotate-180' : ''">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      {% if card.current %}
+      <div x-show="mode === 'view'" class="w-full max-w-none text-xl font-medium leading-snug break-words
+        {%- if card.current.status == 'completed' %} text-zinc-400 line-through decoration-emerald-500/60
+        {%- elif card.current.status == 'failed' %} text-zinc-500 line-through decoration-rose-500/50
+        {%- else %} text-zinc-100{% endif %}">
+        {{ card.current.content }}
+      </div>
+
+      {% if card.current.status != 'active' %}
+      <div class="mt-2 w-full flex flex-wrap items-center gap-x-2 text-[11px] transition-opacity duration-300" :class="revealClass">
+        <span class="{% if card.current.status == 'completed' %}text-emerald-500/80{% else %}text-rose-500/80{% endif %}">
+          {{ 'Выполнено' if card.current.status == 'completed' else 'Не выполнено' }}
+        </span>
+        <span class="text-zinc-600">· зафиксируйте следующий фокус</span>
+      </div>
+      {% endif %}
+
+      <form x-show="mode === 'edit'" x-cloak @click.stop hx-post="/focus/item/{{ card.current.id }}"
+            class="w-full flex flex-wrap items-center gap-2">
+        <input type="text" name="content" x-ref="editInp" maxlength="500" required value="{{ card.current.content }}"
+               class="w-full flex-1 min-w-0 bg-transparent border-b border-zinc-800 focus:border-indigo-500/60 focus:outline-none px-0 py-1.5 text-xl font-medium text-zinc-100 placeholder-zinc-600 transition-colors" />
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="submit" hx-disabled-elt="this" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-indigo-300 bg-indigo-950/40 hover:bg-indigo-900/50 border border-indigo-900/60 transition-colors">Сохранить</button>
+          <button type="button" @click.stop="mode = 'view'" class="px-2 py-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors">Отмена</button>
+        </div>
+      </form>
+      {% endif %}
+
+      <form x-show="mode === 'new'" {% if card.current %}x-cloak{% endif %} @click.stop hx-post="/focus/{{ card.horizon }}"
+            class="w-full flex flex-wrap items-center gap-2">
+        <input type="text" name="content" x-ref="newInp" maxlength="500" required placeholder="Что самое главное на этот период?"
+               class="w-full flex-1 min-w-0 bg-transparent border-b border-zinc-800 focus:border-indigo-500/60 focus:outline-none px-0 py-1.5 text-xl font-medium text-zinc-100 placeholder-zinc-600 transition-colors" />
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="submit" hx-disabled-elt="this" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-indigo-300 bg-indigo-950/40 hover:bg-indigo-900/50 border border-indigo-900/60 transition-colors">Зафиксировать</button>
+          {% if card.current %}
+          <button type="button" @click.stop="mode = 'view'" class="px-2 py-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors">Отмена</button>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div x-show="openHistory" x-collapse x-cloak class="border-t border-zinc-800/40 bg-zinc-950/30">
+    <div class="px-6 py-3 max-h-80 overflow-y-auto">
+      <div class="text-[10px] font-semibold tracking-widest uppercase text-zinc-600 pb-1.5">История · {{ card.history_count }}</div>
+      {% if card.entries %}
+      <div class="divide-y divide-zinc-800/40">
+        {% for item in card.entries %}
+        <div class="group/row flex items-start gap-3 py-2.5">
+          <button type="button"
+                  hx-post="/focus/item/{{ item.id }}/status" hx-vals='{"status": "{{ item.toggle_status }}"}'
+                  title="{{ 'Отметить невыполненным' if item.status == 'completed' else 'Отметить выполненным' }}"
+                  class="w-7 h-7 mt-0.5 shrink-0 rounded-lg flex items-center justify-center transition-colors
+                    {%- if item.status == 'completed' %} text-emerald-500/80 hover:text-emerald-400 hover:bg-emerald-950/40
+                    {%- elif item.status == 'failed' %} text-rose-500/80 hover:text-rose-400 hover:bg-rose-950/40
+                    {%- else %} text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/60{% endif %}">
+            {%- if item.status == 'completed' %}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            {%- elif item.status == 'failed' %}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            {%- else %}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>{% endif -%}
+          </button>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm break-words
+              {%- if item.status == 'completed' %} text-zinc-400 line-through
+              {%- elif item.status == 'failed' %} text-zinc-500 line-through
+              {%- else %} text-zinc-300{% endif %}">{{ item.content }}</p>
+            <p class="text-[11px] text-zinc-600 mt-0.5">
+              Установлен:&nbsp;<span x-text="fmtTs({{ item.created_ts | int }})">{{ item.set_at_text }}</span>
+              {%- if item.closed_at %}&nbsp;·&nbsp;Закрыт:&nbsp;<span x-text="fmtTs({{ item.closed_ts | int }})">{{ item.closed_at }}</span>{% endif -%}
+            </p>
+          </div>
+          <button type="button" hx-delete="/focus/item/{{ item.id }}" hx-confirm="Удалить эту запись?" title="Удалить"
+                  class="shrink-0 mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-zinc-600 hover:text-rose-400 hover:bg-rose-950/40 opacity-0 group-hover/row:opacity-100 focus:opacity-100 transition-all">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-sm text-zinc-600 py-3 text-center">История пуста — зафиксируйте первый фокус</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="absolute bottom-0 inset-x-0 h-1 bg-zinc-800/60 overflow-hidden pointer-events-none" aria-hidden="true">
+    <div class="h-full transition-[width] duration-700 ease-out"
+         :class="barClass + (pulse ? ' animate-pulse' : '')"
+         :style="'width: ' + pct + '%'"
+         style="width: {{ '%.2f' | format(card.pct) }}%"></div>
+  </div>
+</div>

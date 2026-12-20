@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Фокус</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2309090b'/><circle cx='16' cy='16' r='10.5' fill='none' stroke='%236366f1' stroke-width='3.5'/><circle cx='16' cy='16' r='3.5' fill='%23ffffff'/></svg>">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
+  <script defer src="https://unpkg.com/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>[x-cloak]{display:none!important}</style>
+  <script>
+    window.fmtTs = function (ts) {
+      if (!ts) return '';
+      try {
+        return new Date(ts * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch (e) { return ''; }
+    };
+    window.fmtDur = function (sec) {
+      var total = Math.max(0, Math.floor(sec));
+      var d = Math.floor(total / 86400);
+      var h = Math.floor((total % 86400) / 3600);
+      var m = Math.floor((total % 3600) / 60);
+      if (d > 0) return d + ' дн. ' + h + ' ч.';
+      if (h > 0) return h + ' ч. ' + m + ' мин.';
+      if (m > 0) return m + ' мин.';
+      return total + ' сек.';
+    };
+    document.addEventListener('alpine:init', function () {
+      Alpine.data('focusCard', function (opts) {
+        return {
+          openHistory: false,
+          mode: opts.mode || 'view',
+          created: opts.created || null,
+          closed: opts.closed || null,
+          duration: opts.duration || 86400,
+          status: opts.status || 'none',
+          now: Math.floor(Date.now() / 1000),
+          _timer: null,
+          init: function () {
+            var self = this;
+            try { this.openHistory = localStorage.getItem('focus-open-' + opts.horizon) === '1'; } catch (e) {}
+            this.$watch('openHistory', function (v) {
+              try { localStorage.setItem('focus-open-' + opts.horizon, v ? '1' : '0'); } catch (e) {}
+            });
+            this._timer = setInterval(function () { self.now = Math.floor(Date.now() / 1000); }, 1000);
+          },
+          destroy: function () { if (this._timer) clearInterval(this._timer); },
+          tryFocus: function () {
+            var ae = document.activeElement;
+            if (ae && ae !== document.body && ae.tagName !== 'BUTTON' && ae.tagName !== 'INPUT') return;
+            var el = this.mode === 'edit' ? this.$refs.editInp : this.$refs.newInp;
+            if (el) el.focus();
+          },
+          get controlsVisible() {
+            return this.mode !== 'view' || this.openHistory;
+          },
+          get revealClass() {
+            return this.controlsVisible
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto';
+          },
+          get elapsed() {
+            if (!this.created) return 0;
+            if (this.status === 'completed' && this.closed) return Math.max(0, this.closed - this.created);
+            return this.now - this.created;
+          },
+          get pct() {
+            if (!this.created) return 0;
+            return Math.min(100, Math.max(0, (this.elapsed / this.duration) * 100));
+          },
+          get barClass() {
+            if (!this.created) return 'bg-zinc-700';
+            if (this.status === 'completed') return 'bg-emerald-500';
+            if (this.pct >= 80) return 'bg-rose-500';
+            if (this.pct >= 50) return 'bg-amber-500';
+            return 'bg-indigo-500';
+          },
+          get pulse() {
+            return this.status === 'active' && this.created !== null && this.pct >= 95;
+          },
+          get timeText() {
+            if (!this.created) return '';
+            if (this.status === 'completed') return 'Выполнено · в фокусе ' + window.fmtDur(this.elapsed);
+            var remaining = this.duration - this.elapsed;
+            if (remaining >= 0) return 'Прошло ' + Math.round(this.pct) + '% · осталось ' + window.fmtDur(remaining);
+            return 'Время вышло · просрочено на ' + window.fmtDur(-remaining);
+          }
+        };
+      });
+    });
+  </script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen antialiased">
+  <div class="hidden opacity-0 opacity-100 pointer-events-none pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-hover/row:opacity-100 bg-indigo-500 bg-amber-500 bg-rose-500 bg-emerald-500 bg-zinc-700 animate-pulse rotate-180"></div>
+  <div class="max-w-3xl mx-auto px-4 py-12">
+    <header class="mb-10 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+      <h1 class="text-sm font-semibold tracking-[0.25em] text-zinc-500 uppercase">Фокус</h1>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <div class="text-xs text-zinc-600 hover:text-zinc-400 transition-colors tabular-nums"
+             x-data="{ t: Date.now() }"
+             x-init="setInterval(function () { t = Date.now(); }, 1000)"
+             x-text="new Date(t).toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' })">{{ server_now }}</div>
+        <div class="text-xs text-zinc-600 hover:text-zinc-400 transition-colors tabular-nums flex items-center">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block mr-1.5"></span>
+          <span hx-get="/stats" hx-trigger="every 60s" hx-swap="innerHTML">Выполнено: {{ completed_count }}</span>
+        </div>
+      </div>
+    </header>
+    <main class="space-y-3">
+      {% for horizon, card in cards.items() %}
+      {% include 'partials/horizon_card.html' %}
+      {% endfor %}
+    </main>
+    <footer class="mt-12 text-center text-xs text-zinc-700 opacity-0 hover:opacity-100 transition-opacity">One Focus · держи главное в фокусе</footer>
+  </div>
+</body>
+</html>
